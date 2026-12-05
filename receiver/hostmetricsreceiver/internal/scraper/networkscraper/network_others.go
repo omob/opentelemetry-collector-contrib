@@ -6,6 +6,8 @@
 package networkscraper // import "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/hostmetricsreceiver/internal/scraper/networkscraper"
 import (
 	"context"
+
+	"go.uber.org/zap"
 )
 
 const (
@@ -29,4 +31,8 @@ var allTCPStates = []string{
 
 func (*networkScraper) recordNetworkConntrackMetrics(context.Context) error {
 	return nil
+}
+
+func hostNetworkProc(context.Context, *zap.Logger) string {
+	return ""
 }

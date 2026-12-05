@@ -272,6 +272,11 @@ receivers:
     root_path: /hostfs
 ```
 
+With `root_path` set on Linux, the `network` scraper reads interfaces and connections through
+`<root_path>/proc/1/net`, the network namespace of the host's PID 1, since `<root_path>/proc/net` links to the
+Collector's own. If that cannot be read (for example, `/proc` mounted with `hidepid`), it logs a warning and
+reports the Collector's own namespace. Conntrack metrics always describe the Collector's own namespace.
+
 ## Resource attributes
 
 Currently, the host_metrics receiver does not set any Resource attributes on the exported metrics. However, if you want to set Resource attributes, you can provide them via environment variables via the [resource_detection](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/resourcedetectionprocessor#environment-variable) processor. For example, you can add the following resource attributes to adhere to [Resource Semantic Conventions](https://opentelemetry.io/docs/reference/specification/resource/semantic_conventions/):

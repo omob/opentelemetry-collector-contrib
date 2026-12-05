@@ -6,8 +6,10 @@ package networkscraper // import "github.com/open-telemetry/opentelemetry-collec
 import (
 	"context"
 	"fmt"
+	"maps"
 	"time"
 
+	"github.com/shirou/gopsutil/v4/common"
 	"github.com/shirou/gopsutil/v4/host"
 	"github.com/shirou/gopsutil/v4/net"
 	"go.opentelemetry.io/collector/component"
@@ -33,6 +35,8 @@ type networkScraper struct {
 	startTime pcommon.Timestamp
 	includeFS filterset.FilterSet
 	excludeFS filterset.FilterSet
+
+	hostNetProc string
 
 	// for mocking
 	bootTime    func(context.Context) (uint64, error)
@@ -78,6 +82,7 @@ func (s *networkScraper) start(ctx context.Context, _ component.Host) error {
 	}
 
 	s.startTime = pcommon.Timestamp(bootTime * 1e9)
+	s.hostNetProc = hostNetworkProc(ctx, s.settings.Logger)
 	s.mb = metadata.NewMetricsBuilder(s.config.MetricsBuilderConfig, s.settings, metadata.WithStartTime(pcommon.Timestamp(bootTime*1e9)))
 	return nil
 }
@@ -107,7 +112,7 @@ func (s *networkScraper) recordNetworkCounterMetrics(ctx context.Context) error 
 	now := pcommon.NewTimestampFromTime(time.Now())
 
 	// get total stats only
-	ioCounters, err := s.ioCounters(ctx, true /*perNetworkInterfaceController=*/)
+	ioCounters, err := s.ioCounters(s.hostNetworkContext(ctx), true /*perNetworkInterfaceController=*/)
 	if err != nil {
 		return fmt.Errorf("failed to read network IO stats: %w", err)
 	}
@@ -160,7 +165,7 @@ func (s *networkScraper) recordNetworkConnectionsMetrics(ctx context.Context) er
 
 	now := pcommon.NewTimestampFromTime(time.Now())
 
-	connections, err := s.connections(ctx, "tcp")
+	connections, err := s.connections(s.hostNetworkContext(ctx), "tcp")
 	if err != nil {
 		return fmt.Errorf("failed to read TCP connections: %w", err)
 	}
@@ -206,4 +211,17 @@ func (s *networkScraper) filterByInterface(ioCounters []net.IOCountersStat) []ne
 func (s *networkScraper) includeInterface(interfaceName string) bool {
 	return (s.includeFS == nil || s.includeFS.Matches(interfaceName)) &&
 		(s.excludeFS == nil || !s.excludeFS.Matches(interfaceName))
+}
+
+// hostNetworkContext points gopsutil's HOST_PROC at hostNetProc for the network calls; other scrapers keep theirs.
+func (s *networkScraper) hostNetworkContext(ctx context.Context) context.Context {
+	if s.hostNetProc == "" {
+		return ctx
+	}
+	env := common.EnvMap{}
+	if parent, ok := ctx.Value(common.EnvKey).(common.EnvMap); ok {
+		env = maps.Clone(parent)
+	}
+	env[common.HostProcEnvKey] = s.hostNetProc
+	return context.WithValue(ctx, common.EnvKey, env)
 }
